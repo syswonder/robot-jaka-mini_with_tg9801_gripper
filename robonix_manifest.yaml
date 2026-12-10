@@ -9,7 +9,7 @@ catalog:
   tags: [robot, deploy, arm, jaka, gripper]
   maintainers:
     - Felix Xi <xi.lifeng@qq.com>
-
+  
 env:
   ROS_DOMAIN_ID: "0"
   RMW_IMPLEMENTATION: rmw_zenoh_cpp
@@ -17,7 +17,7 @@ env:
   ROBONIX_ZENOH_ROUTER: tcp/0.0.0.0:7447
   # Speech backend for build + boot: tencent skips the local model set
   # (the local backend downloads a ~1 GB Paraformer archive).
-  SPEECH_BACKEND: "tencent"
+  SPEECH_BACKEND: "mock"
   # Host-side package code (robot_description provider) runs on `python3`;
   # its generated gRPC bindings require grpcio>=1.76, which only the
   # deployment venv has (system python3 pins grpcio 1.73 for JetPack).
@@ -85,6 +85,12 @@ primitive:
       gripper_speed: 1100
       state_publish_hz: 50.0
       base_frame: world
+      # The arm-manipulation service scales the configured speeds by the
+      # workcell/profile speed_scale (0.2 here → 0.1 rad/s and 10 mm/s). The
+      # 0.06 m approach takes ~6 s; the 270° all-zero home takes ~47 s. Keep
+      # this below the service's 75 s MCP client timeout; the workcell's own
+      # motion_timeout_s is 120 s.
+      move_timeout_s: 70.0
       # Exit homing: on boot teardown (Ctrl-C / `rbnx shutdown`) the gripper
       # opens (releasing any held object), then the arm returns here before
       # power-off. All-zeros = JAKA reference pose, matching the skill's
@@ -97,8 +103,8 @@ primitive:
   # 330-series launch file applies. Provides camera/rgb|depth|camera_info; the
   # pick skill resolves camera/rgb through atlas. Depth is unused by the 2D
   # homography pick path but left enabled (cheap; useful for future work).
-  # 1280x720 to match the hand-eye homography image plane — DO NOT drop the
-  # resolution without re-calibrating homography_matrix.
+  # 1280x720 to match the hand-eye calibration image plane — DO NOT drop the
+  # resolution without re-calibrating. Depth is disabled in this deployment.
   - name: orbbec_camera
     url: https://github.com/syswonder/primitive-orbbec-camera-rbnx
     branch: main
@@ -115,6 +121,18 @@ primitive:
       depth_height: 0
       depth_fps: 0
       sentinel_timeout_s: 30.0
+      # Calibrated-frame contract used by the pick stack: full-resolution,
+      # undistorted (same K) RGB. `calibrated_camera_key` must equal the
+      # deployment calibration's camera_key, and undistort_k/_d are that
+      # calibration's K/D — the planar pixel_to_xy matrix was solved on
+      # frames rectified with them (JAKA manifest values, 2026-09-23).
+      calibrated_camera_key: "jaka-mini-gemini336l-1280x720-undistorted-sameK-v1"
+      calibrated_jpeg_quality: 95
+      undistort_k:
+        - [606.7899169921875, 0.0, 639.11328125]
+        - [0.0, 606.9068603515625, 358.1773681640625]
+        - [0.0, 0.0, 1.0]
+      undistort_d: [-0.03052361309528351, 0.03451476991176605, 0.00041998623055405915, 0.0002993865346070379, -0.01212006900459528, 0.0, 0.0, 0.0]
 
   # USB audio (UGREEN CM564, card 0) for the voice path. ALSA reports
   # 48 kHz-only playback/capture, so both directions go through `plughw`
@@ -160,104 +178,67 @@ service:
       tencent_tts_region: ap-guangzhou
       default_speaker_provider_id: audio_driver
 
-skill:
-  # jaka grab/release/home/place/pick (+ jaka_fixed_grasp: fixed-pose
-  # pick-and-place, 固定抓取, at fixed_grasp_pose -> fixed_place_pose).
-  # grab/release drive jaka_arm's
-  # pos/joint_command from configured poses (no perception). home returns
-  # the six arm joints to home_joints (default all-zeros) via a joint-space
-  # move, gripper untouched. place sets a held object down — by default
-  # in place (原地放下: current XY at desktop_height); a configured
-  # place_pose overrides. pick adds the camera
-  # path: locate a
-  # named object (yolo11-obb or VLM backend, detect_scheme) -> 2D homography
-  # -> grasp XY (yolo adds gripper-yaw alignment to the object's long edge).
-  # grab works uncalibrated; pick reports "unavailable" until homography_matrix
-  # + the scheme's detector (yolo weights / VLM endpoint) are set.
-  # See the skill repo's config.spec for every key.
-  - name: jaka
-    url: https://github.com/syswonder/skill-jaka-grasp-rbnx
-    branch: main
+  # ── generic pick stack (v0.2.0) ─────────────────────────────────────────
+  # Detection -> grasp planning -> arm motion, bound to the provider ids below.
+  # All three read the deployment workcell/profile assets from config/.
+  # Detection is VLM-only here (open vocabulary); this deployment has no depth.
+  - name: object_detect_for_arm
+    url: https://github.com/syswonder/service-object-detect-for-arm-rbnx
+    branch: v0.2.0
+    config:
+      camera_provider_id: orbbec_camera
+      workcell_path: config/manipulation/workcell.yaml
+      backend: vlm
+      max_frame_age_s: 6.0
+      clock_skew_tolerance_s: 0.5
+      vlm_timeout_s: 30.0
+      min_confidence: 0.5
+      selection: unique
+
+  - name: grasp_planning
+    url: https://github.com/syswonder/service-grasp-planning-rbnx
+    branch: v0.2.0
+    config:
+      workcell_path: config/manipulation/workcell.yaml
+      profiles_path: config/manipulation/grasp_profiles.yaml
+      default_profile_id: tabletop
+
+  - name: arm_manipulation
+    url: https://github.com/syswonder/service-arm-manipulation-rbnx
+    branch: v0.2.0
     config:
       arm_provider_id: jaka_arm
-      # REQUIRED by the skill: this body is the TG-9801 gripper. The skill
-      # reads gripper_joint (m) directly for its width/verdict thresholds.
-      end_effector: gripper
-      # grab/release poses ([x,y,z,rx,ry,rz], metres + radians, base frame).
-      hover_pose: [0.00, 0.30, 0.275, 3.14159265, 0.0, 0.0]
-      grasp_pose: [0.00, 0.30, 0.125, 3.14159265, 0.0, 0.0]
-      # ── fixed_grasp (demo, 固定抓取): fixed-pose pick-and-place ──
-      # Both REQUIRED for jaka_fixed_grasp; until set it reports
-      # unavailable (grab/release/pick unaffected). Each hover is
-      # z + travel_offset (0.125 + 0.06 = 0.185 m — in reach at this
-      # ~0.22 m radial). Values are config.spec starting points:
-      # CALIBRATE on-site (teach the arm there,
-      # `ros2 topic echo /jaka/end_pose --once`) before trusting them
-      # with the real object. Grip force lives in jaka_arm's
-      # gripper_force above (lowered to 20 for the fragile object).
-      fixed_grasp_pose: [0.15, 0.18, 0.125, 3.14159265, 0.0, 0.0]
-      fixed_place_pose: [-0.15, 0.18, 0.125, 3.14159265, 0.0, 0.0]
-      # ── pick (perception) ──
-      camera_provider_id: orbbec_camera
-      # From AIIT-Roboarm (same JAKA controller + base frame):
-      #   config.yaml default_desktop_height=0.125, catch_raise_height=0.15.
-      desktop_height: 0.125
-      # AIIT's catch_raise_height=0.15 does NOT fit this arm's workspace:
-      # hover z = 0.275 with a vertical-down tool is beyond reach at pick
-      # distance (controller kine_inverse returns -4 at radial >= ~0.36 m,
-      # verified 2026-09-26 by probing the controller directly). Max hover
-      # height there is ~0.195-0.235 m depending on radial; 0.185 m is
-      # solvable in-limits across radial 0.36-0.38 m.
-      travel_offset: 0.06
-      grasp_rpy: [3.14159265, 0.0, 0.0]
-      # ── detection backend ──
-      # auto = per-request routing: a name the yolo weights cover
-      # (carrot/potato/tomato, plus the aliases below) takes the in-process
-      # yolo11-obb path — two-frame consistency + gripper-yaw alignment to
-      # the object's long edge; any other name takes the open-vocabulary VLM
-      # path (keys below, no rotation -> fixed grasp_rpy). A yolo miss is
-      # not retried through the VLM, and unloadable weights fall back to the
-      # VLM. `yolo` / `vlm` still pin one backend.
-      detect_scheme: auto
-      # Machine-local weights file (yolo11-obb, e.g. the agilex fruit
-      # best.pt): export YOLO_MODEL_PATH (see .vlmkey). Unset -> pick
-      # reports "unavailable" (yolo_model_path missing).
-      yolo_model_path: ${YOLO_MODEL_PATH}
-      # User phrasing (incl. Chinese) -> yolo class name; substring match
-      # already covers the English names.
-      yolo_class_aliases:
-        胡萝卜: carrot
-        土豆: potato
-        西红柿: tomato
-      # rz = radians(grasp_yaw_offset_deg - deg(yaw)). -90 = AIIT's tuned
-      # JAKA value (jaka_catch_rot_offset_deg) translated to this skill's
-      # euler family. If the fingers land 90/180 deg off the long edge,
-      # tune by ±90 and reboot.
-      grasp_yaw_offset_deg: -90
-      # VLM locator (the open-vocabulary path; under detect_scheme: auto it
-      # serves every name the weights do not cover). Reuses the deploy
-      # VLM key (start.sh sources .vlmkey; rbnx expands ${VAR}). The model
-      # MUST accept image input. Measured 2026-11-12 on api.deepseek.com:
-      # deepseek-v4-flash (the VLM_MODEL in .vlmkey) locates a known
-      # 1280x720 target within ~2 px in ~1.3 s; deepseek-v4-pro REJECTS
-      # image input ("can't see the image") — never point vlm_model there.
-      vlm_base_url: ${VLM_BASE_URL}
-      vlm_api_key: ${VLM_API_KEY}
-      vlm_model: ${VLM_MODEL}
-      # 2D hand-eye homography (pixel -> arm base_link XY), solved by the
-      # in-tree bench at tools/calibration/ (ported from AIIT-Roboarm).
-      # Solved on UNDISTORTED 1280x720 frames — matches camera.py (undistort
-      # before projecting) and the camera config below. Re-run the bench if
-      # the camera mount / workspace changes.
-      homography_matrix:
-        - [-0.0012014607200399041, 1.2334616258158349e-05, 0.9363192319869995]
-        - [-1.7852291421149857e-05, 0.0010392841650173068, 0.10209435969591141]
-        - [0.0001262559526367113, -0.0004248072800692171, 1.0]
-      # Intrinsics (AIIT data, shipped in tools/calibration/intrinsics-data/;
-      # for undistortion — the homography was solved on these undistorted
-      # pixels). Not produced by the bench.
-      camera_matrix:
-        - [606.7899169921875, 0.0, 639.11328125]
-        - [0.0, 606.9068603515625, 358.1773681640625]
-        - [0.0, 0.0, 1.0]
-      dist_coeffs: [-0.03052361309528351, 0.03451476991176605, 0.00041998623055405915, 0.0002993865346070379, -0.01212006900459528, 0.0, 0.0, 0.0]
+      robot_description_provider_id: robot_description
+      workcell_path: config/manipulation/workcell.yaml
+
+skill:
+  # Hardware-independent pick/place/home orchestration. Replaces the former
+  # jaka-grasp skill: the pick stack reaches the arm, gripper and camera only
+  # through the standard primitive contracts, so the skill has no JAKA code.
+  - name: pick
+    url: https://github.com/syswonder/skill-pick-rbnx
+    branch: v0.2.0
+    config:
+      object_detect_for_arm_provider_id: object_detect_for_arm
+      grasp_planning_provider_id: grasp_planning
+      arm_manipulation_provider_id: arm_manipulation
+      end_effector_kind: gripper
+      # One provider serves arm + gripper contracts (TG-9801 is the arm's end
+      # effector); feeding it as either end-effector id is intentional.
+      end_effector_provider_id: jaka_arm
+      workcell_path: config/manipulation/workcell.yaml
+      profiles_path: config/manipulation/grasp_profiles.yaml
+      default_profile_id: tabletop
+      task_state_path: rbnx-boot/pick/operations.json
+      # gripper/state is also a ROS 2 topic; the pick stack reads the same
+      # measurements through the on-demand MCP state_snapshot, which avoids a
+      # ROS message package dependency in the skill process.
+      gripper_feedback_transport: snapshot
+      hand_feedback_transport: ros2
+      tool_feedback_max_age_s: 50.0
+      auto_enable_arm: false
+      arm_enable_timeout_s: 10.0
+      auto_place: false
+      default_place_destination: 白纸
+      auto_home: false
+      destination_aliases: {}

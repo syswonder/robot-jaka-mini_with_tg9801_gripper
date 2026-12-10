@@ -1,0 +1,8 @@
+{
+  "captured_at": "2026-09-23T00:00:00+08:00",
+  "user": 0,
+  "tool": 0,
+  "joints_deg": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+  "pose_mm_deg": [0.0, -6.0, 767.5, 0.0, 0.0, 0.0],
+  "source": "JAKA all-zero joint home, carried from the old shutdown_home_joints/home_joints. The pose label is the calibration tool's prepare pose [0.2, 0, 0.25] with a vertical-down tool (tools/calibration/README: the tool's first action is prepare [0.2, 0, 0.25]). Home motion uses the joint target, so the pose is metadata; verify the TCP pose at home on site."
+}

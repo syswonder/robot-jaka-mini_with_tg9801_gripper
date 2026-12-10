@@ -1,0 +1,101 @@
+# Generic policy examples. Replace all workcell-dependent values before use.
+profiles:
+  tabletop: &base
+    strategy: planar_top
+    localization: planar
+    geometry: rectangle
+    calibration: default
+    observation_pose: observe
+    approach: {mode: vertical}
+    approach_height_m: 0.20
+    retreat_distance_m: 0.20
+    speed_scale: 0.15
+    vertical_speed_scale: 0.10
+    vertical_tolerance_deg: 2
+    maximum_calibration_error_m: 0.005
+    observation_validity_s: 60
+    gripper_timeout_s: 8
+    jaw_axis_offset_deg: 0
+    jaw_alignment_confirmed: false
+    end_effector: {kind: gripper}
+    verification: {mode: feedback}
+    recovery: {max_attempts: 1, retry_on: []}
+    minimum_motion_check: sampled_collision
+    allow_home_with_object: false
+    release_retreat: true
+    orientation_candidates_deg: [0, 180]
+    tcp_offset_in_grasp_m: [0, 0, 0]
+
+  horizontal:
+    <<: *base
+    strategy: side_approach
+    approach: {mode: direction, direction_base: [1, 0, 0], orientation_xyzw: [0.5, 0.5, 0.5, 0.5]}
+    retreat_offsets_m: [[-0.15, 0, 0], [-0.15, 0, 0.15]]
+    placement_approach_m: 0.12
+    placement: {approach_direction_base: [1, 0, 0]}
+
+  hand_wrap:
+    <<: *base
+    strategy: hand_envelop
+    geometry: envelop
+    orientation_candidates_deg: [0]
+    end_effector:
+      kind: hand
+      preshape: open
+      close: wrap
+      release: open
+      close_sequence: [half, wrap]
+      tolerance: 0.06
+      postures:
+        open: {axis_a: 0.0, axis_b: 0.0, axis_c: 0.0}
+        half: {axis_a: 0.3, axis_b: 0.3, axis_c: 0.3}
+        wrap: {axis_a: 1.0, axis_b: 1.0, axis_c: 1.0}
+      # Must be measured contact feedback. For standard position-only hands use
+      # mode: joint_bands and calibrated obstruction intervals instead.
+      holding: {mode: contact, minimum_contacts: 3, minimum_force_n: 0.05}
+
+  rgbd_surface:
+    <<: *base
+    strategy: depth_geometry
+    localization: rgbd
+    geometry: surface
+    calibration: depth
+    approach: {mode: surface_normal}
+    grasp_inset_m: 0.01
+    clearance_height_m: 0.35
+    placement_approach_m: 0.08
+    maximum_surface_tilt_deg: 25
+    maximum_object_span_m: 0.15
+    minimum_depth_points: 50
+    minimum_valid_depth_fraction: 0.7
+    minimum_plane_inlier_fraction: 0.8
+    plane_tolerance_m: 0.002
+    depth_range_m: [0.15, 2.0]
+
+  rgbd_support:
+    <<: *base
+    strategy: depth_geometry
+    localization: rgbd
+    geometry: support_plane
+    calibration: depth
+    approach: {mode: surface_normal}
+    grasp_inset_m: 0.01
+    clearance_height_m: 0.35
+    placement_approach_m: 0.08
+    maximum_surface_tilt_deg: 25
+    maximum_object_span_m: 0.15
+    maximum_object_height_m: 0.20
+    support_margin_px: 35
+    minimum_depth_points: 50
+    minimum_valid_depth_fraction: 0.7
+    minimum_plane_inlier_fraction: 0.8
+    plane_tolerance_m: 0.002
+    depth_range_m: [0.15, 2.0]
+
+  bbox_fixed:
+    <<: *base
+    geometry: fixed_pose
+    approach: {mode: vertical, orientation_xyzw: [1, 0, 0, 0]}
+    orientation_candidates_deg: [0]
+    # Optional known object width; never inferred from the axis-aligned box angle.
+    expected_object_width_m: 0.05

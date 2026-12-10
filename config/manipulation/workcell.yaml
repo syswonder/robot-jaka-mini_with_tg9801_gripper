@@ -1,0 +1,44 @@
+frame_id: base
+motion_backend: native_pose
+allow_native_pose: true
+calibration_path: config/grasp/calibration.json
+ready_pose_path: config/grasp/ready_pose.json
+place_locations_path: config/grasp/place_locations.json
+# observe and home are both the all-zero joint posture used at shutdown
+# (jaka_arm's shutdown_home_joints): the arm parks straight up, TCP at
+# [0, -0.006, 0.7675] m with identity orientation. That pose is the measured
+# value the motion service verifies on arrival, so the workspace bounds below
+# include it. The Orbbec camera is fixed overhead, so the observation pose
+# does not change the camera view.
+named_poses:
+  observe:ready
+  home:ready
+   
+workspace_m:
+  min:
+  - -0.20
+  - -0.05
+  - 0.12
+  max:
+  - 0.20
+  - 0.4
+  - 0.80
+maximum_speed_scale: 0.2
+motion_timeout_s: 120
+position_tolerance_m: 0.0015
+orientation_tolerance_deg: 1.5
+
+# pose:
+#       frame_id: base
+#       position_m: [0.0, -0.006, 0.7675]
+#       quaternion_xyzw: [0.0, 0.0, 0.0, 1.0]
+#     joints_rad: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    # pose:
+    #   frame_id: base
+    #   position_m: [0.0, -0.006, 0.7675]
+    #   quaternion_xyzw: [0.0, 0.0, 0.0, 1.0]
+    # joints_rad: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+  # "pose_mm_deg": [200.0, 0.0, 250.0, 180.0, 0.0, 0.0],
+

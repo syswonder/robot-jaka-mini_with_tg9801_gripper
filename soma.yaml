@@ -32,6 +32,14 @@ robot:
             - { path: robonix/primitive/arm/joint_command, description: "Command arm joints." }
             - { path: robonix/primitive/arm/pos_command, description: "Command a Cartesian end-effector target; the provider performs IK." }
             - { path: robonix/primitive/arm/end_pose, description: "Read the end-effector pose." }
+            - { path: robonix/primitive/arm/state_snapshot, description: "Read measured pose, joints, readiness, faults and motion state." }
+            - { path: robonix/primitive/arm/arm_capabilities, description: "Read the arm's motion capabilities and base frame." }
+            - { path: robonix/primitive/arm/check_pose, description: "Check IK and joint limits for a target pose without moving." }
+            - { path: robonix/primitive/arm/native_move_pose, description: "Move the controller to an SI Cartesian pose." }
+            - { path: robonix/primitive/arm/native_move_joints, description: "Move the controller to a joint target." }
+            - { path: robonix/primitive/arm/native_motion_status, description: "Read a motion operation's terminal state." }
+            - { path: robonix/primitive/arm/stop_motion, description: "Abort motion and verify the arm is stationary." }
+            - { path: robonix/primitive/arm/ensure_enabled, description: "Enable a disabled arm once." }
       components:
         - id: gripper
           type: parallel_jaw_gripper
@@ -69,8 +77,9 @@ robot:
                 - { path: robonix/primitive/camera/rgb, description: "Color image stream (1280x720)." }
                 - { path: robonix/primitive/camera/depth, description: "Depth image aligned to color." }
                 - { path: robonix/primitive/camera/camera_info, description: "Color stream intrinsics." }
+                - { path: robonix/primitive/camera/calibrated_snapshot, description: "Full-resolution undistorted frame for planar detection." }
 
 description:
   summary: "Fixed-base JAKA 6-DOF arm with TG-9801 adaptive gripper and an overhead Orbbec Gemini 336L RGBD camera."
-  can_do: ["joint control", "cartesian motion", "gripping", "gripper grip/open/state through the standard robonix/primitive/gripper contracts", "camera-driven pick of a named object (yolo11-obb for the trained fruit classes, open-vocabulary VLM for anything else, 2D hand-eye homography)"]
+  can_do: ["joint control", "cartesian motion", "gripping", "gripper grip/open/state through the standard robonix/primitive/gripper contracts", "camera-driven pick of a named object through the generic pick stack (VLM detection, planar hand-eye calibration, arm motion service)"]
   cannot_do: ["mobile navigation", "operate without a fixed base", "grasp objects off the calibrated table plane (pick z is a fixed configured height)", "depend on gripper feedback alone for a grasp verdict (TG-9801 readback refreshes at ~0.3 Hz and can be invalid)", "position the jaws at an absolute width (no gripper/move) or halt them mid-travel (no gripper/stop)"]
