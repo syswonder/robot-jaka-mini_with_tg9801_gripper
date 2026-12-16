@@ -153,6 +153,9 @@ primitive:
       listen_port: 60002
 
 service:
+  - name: client_gateway
+    path: ${ROBONIX_SOURCE_PATH}/services/client_gateway
+
   # Speech uses the Tencent Cloud backend (realtime ASR + TTS). No local model
   # download: the local backend pulls a ~1 GB Paraformer archive, and Whisper's
   # one-shot weights are 20 GB. Secrets stay in the operator environment
