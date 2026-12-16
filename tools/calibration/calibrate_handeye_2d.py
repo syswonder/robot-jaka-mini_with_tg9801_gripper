@@ -46,24 +46,17 @@ def image_to_robot_xy(
     return robot_point_homogeneous[:2] / robot_point_homogeneous[2]
 
 
-def format_homography_for_manifest(homography_matrix: np.ndarray) -> str:
-    """把单应性矩阵格式化成可直接粘贴进 robonix_manifest.yaml 的 YAML 片段。
-
-    每个元素用 repr(float(...)) 全精度输出，缩进与清单里 homography_matrix
-    的写法一致（6 空格键、8 空格列表项）。
-    """
-    lines = ["      homography_matrix:"]
-    for row in np.asarray(homography_matrix, dtype=np.float64):
-        lines.append("        - [" + ", ".join(repr(float(v)) for v in row) + "]")
-    return "\n".join(lines)
-
-
-def print_homography_for_manifest(homography_matrix: np.ndarray) -> None:
-    print(
-        "请把下面这段粘贴进 robonix_manifest.yaml 和 robonix_manifest.local.yaml "
-        "的 skill: name: jaka 配置块（替换现有 homography_matrix）:"
+def print_export_hint(homography_matrix: np.ndarray) -> None:
+    """把单应性矩阵换算成毫米口径的 pixel_to_xy，并提示用导出工具落盘。"""
+    pixel_to_xy = np.diag([1000.0, 1000.0, 1.0]) @ np.asarray(
+        homography_matrix, dtype=np.float64
     )
-    print(format_homography_for_manifest(homography_matrix))
+    print("像素到机械臂平面 pixel_to_xy（mm）:")
+    print(pixel_to_xy.tolist())
+    print(
+        "运行 `.venv/bin/python export_calibration.py` 用 artifacts/2d_homography.npy "
+        "更新 config/grasp/calibration.json"
+    )
 
 
 def detect_chessboard_points(
@@ -610,7 +603,7 @@ def main():
         if len(inlier_errors) > 0:
             print(f"内点平均误差: {float(inlier_errors.mean()):.6f} m")
             print(f"内点最大误差: {float(inlier_errors.max()):.6f} m")
-        print_homography_for_manifest(homography_matrix)
+        print_export_hint(homography_matrix)
         test_handeye_2d(homography_matrix)
         # for point in points:
         #     test_homography(homography_matrix, point)
@@ -641,10 +634,10 @@ def main():
             print(f"内点最大误差: {float(inlier_errors.max()):.6f} m")
         print("计算得到的单应性矩阵:")
         print(homography_matrix)
-        print_homography_for_manifest(homography_matrix)
+        print_export_hint(homography_matrix)
     elif args.mode == "test":
         homography_matrix = np.load(homography_matrix_path)
-        print_homography_for_manifest(homography_matrix)
+        print_export_hint(homography_matrix)
         test_handeye_2d(homography_matrix)
 
 

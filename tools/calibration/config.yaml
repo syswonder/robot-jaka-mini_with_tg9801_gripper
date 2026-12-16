@@ -16,7 +16,7 @@ linear_speed_mm_s: 100.0
 jaka_catch_rot_offset_deg: -90
 
 # ===== 手眼标定 =====
-# 验证模式映射点的 z（米）——必须与清单 skill.jaka.config.desktop_height 一致
+# 验证模式映射点的 z（米）
 default_desktop_height: 0.125
 
 # ===== 相机与显示 =====

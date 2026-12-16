@@ -1,16 +1,17 @@
 # JAKA Mini 2D 手眼标定台（tools/calibration）
 
 宿主直连硬件的标定小工具：**点画面 → 按住末端 free 键把夹爪尖拖到该点 → 空格记录**，
-采够点后 RANSAC 拟合"像素 → 臂基座平面"的单应矩阵，即 `jaka_pick` 消费的
-`homography_matrix`。无头机器上画面走浏览器（Flask MJPEG，`:8079`）。
+采够点后 RANSAC 拟合"像素 → 臂基座平面"的单应矩阵，再由 `export_calibration.py`
+转成部署的 `config/grasp/calibration.json`。无头机器上画面走浏览器（Flask MJPEG，`:8079`）。
 
 - **臂**：直连控制器 `10.5.5.100`（jkrc）；驱动不随工具分发，复用臂包
   `primitive-jaka-mini_with_tg9801_gripper-arm_gripper-rbnx` 的 `JakaDriver`。
 - **相机**：宿主 `pyorbbecsdk` 直连 Gemini 336L，**钉死 1280×720**（与运行时相机原语
   同口径；退默认档会大声警告——那意味着标定作废）。
-- **内参**：`intrinsics-data/` 不入库（值与清单 `camera_matrix`/`dist_coeffs` 相同）；
-  首次克隆或换相机后，按清单数值存成 `intrinsics-data/{camera_matrix,dist_coeffs}.npy`
-  （numpy 数组，形状 3×3 / `(8,)`）即可。本工具**不标内参**。
+- **内参**：`intrinsics-data/` 不入库（值与 `config/grasp/calibration.json` 的
+  `camera.K/D` 相同）；首次克隆或换相机后，按 `calibration.json` 数值存成
+  `intrinsics-data/{camera_matrix,dist_coeffs}.npy`（numpy 数组，形状 3×3 / `(8,)`；
+  5 系数也会补齐为 8 个，后 3 个补 0）即可。本工具**不标内参**。
 
 ## 跑起来
 
@@ -23,6 +24,7 @@ cd tools/calibration
 .venv/bin/python calibrate_handeye_2d.py                # 默认 = 标定
 .venv/bin/python calibrate_handeye_2d.py --mode test    # 仅验证
 .venv/bin/python calibrate_handeye_2d.py --mode calibrate_board   # 棋盘格
+.venv/bin/python export_calibration.py                  # npy 产物 → calibration.json
 # 浏览器打开 http://<本机IP>:8079
 ```
 
@@ -38,10 +40,34 @@ cd tools/calibration
 
 ## 产物怎么进部署清单
 
-工具打印**可直贴的 YAML 行**，手工抄进 `skill: name: jaka` 的 `homography_matrix`——
-**`robonix_manifest.yaml` 和 `robonix_manifest.local.yaml` 两个都要改**；误差打印留档即可。
-`camera_matrix` / `dist_coeffs`（随附数据）与 `desktop_height`（手工测量，必须等于
-config 的 `default_desktop_height`）本工具**不产出**。
+标定产物是 `artifacts/2d_homography.npy`（像素 → 臂基座 XY，**米**）与
+`intrinsics-data/*.npy`。运行：
+
+```bash
+.venv/bin/python export_calibration.py
+```
+
+它默认读取以上文件与现有 `config/grasp/calibration.json` 模板（模板提供
+姿态等元数据），并更新：
+
+- `pixel_to_xy`：按毫米写入（`diag(1000,1000,1) @ H`）；
+- `camera.K` / `camera.D`：来自 `intrinsics-data/*.npy`，畸变统一补齐为 8 个系数；
+- `camera_key`：仅当 `--camera-key` 提供时更新；若 K/D 相对模板发生变化而未提供
+  `--camera-key`，脚本会拒绝导出。更换相机或内参后，从相机激活失败信息里的
+  `actual` 指纹取值，并用 `--camera-key <sha256>` 重新导出，同时把
+  `robonix_manifest.yaml` 的 `expected_camera_key` 改成同一个值（两者不一致时脚本会告警）；
+- `valid_pixel_polygon`：单应矩阵变化时，按“旧矩阵 → 机器人平面 → 新矩阵逆映射”
+  重算，保持同一个物理有效区域；分辨率变化时用 `--image-size WIDTH HEIGHT`
+  同步 `image_size` 与 `camera.width/height`；
+- `z_mm`：取本工具 `config.yaml` 的 `default_desktop_height`（手工测量）；
+- `max_error_mm` / `accepted`：选用与图像点文件修改时间最接近且点数一致的
+  机器人点/末端位姿文件，有 cv2 时按 RANSAC 内点计算最大重投影误差（与标定工具
+  口径一致）；`accepted = max_error_mm <= --max-error-mm`（默认 10 mm，与
+  `tabletop` profile 对齐）。点文件缺失时 `accepted` 置 `false` 并告警。
+
+输出默认覆盖模板；也可用 `--output` 指定路径。相机原语在 manifest 中配置的
+`expected_camera_key` 必须等于 `calibration.json` 的 `camera_key`；相机激活时用实际
+设备的序列号、内参、分辨率、格式和处理方式生成指纹并比对，不一致直接激活失败。
 
 ## 臂包依赖
 
@@ -66,7 +92,7 @@ board 模式 ESC 抛未捕获 KeyboardInterrupt（清扫靠 `finally`，tracebac
 
 ## 实机情况
 
-2026-09-23 的 10 点数据（即当前清单现值）于本臂实机采得；重投影 1.1–6.9mm、
+2026-09-23 的 10 点数据（即当前 `config/grasp/calibration.json` 的值）于本臂实机采得；重投影 1.1–6.9mm、
 均值 4.5mm。2026-10-13 本工具预检通过：相机 1280×720@30；CalibArm 全链路
 （connect / prepare 毫米级到位 / 回零 / 断电）；`--mode test` 点击 (629, 219) →
 `(0.1858, 0.3229, 0.125)`，落点目检准确。未现场重标（清单未变）；`--mode
