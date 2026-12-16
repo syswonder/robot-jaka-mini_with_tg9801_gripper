@@ -10,7 +10,7 @@ package over TCP to the controller (jkrc SDK); it serves the
 and the pick-stack MCP contracts. `gripper_joint` in `joint_states` stays as
 the compatibility view the URDF consumes.
 
-Picking is handled by the vendor-neutral **pick stack v0.2.0** — detection →
+Picking is handled by the vendor-neutral **pick stack** — detection →
 grasp planning → arm manipulation, orchestrated by the `pick` skill. The
 skill reaches the arm, gripper and camera only through standard Atlas
 contracts, so it contains no JAKA code.
@@ -38,10 +38,10 @@ source tree via `path:`.
 |---|---|---|
 | `jaka_arm` | [syswonder/primitive-jaka-mini_with_tg9801_gripper-arm_gripper-rbnx](https://github.com/syswonder/primitive-jaka-mini_with_tg9801_gripper-arm_gripper-rbnx) | Arm + gripper primitive: `robonix/primitive/arm/*`, `robonix/primitive/gripper/*`, and the pick-stack arm MCP contracts |
 | `orbbec_camera` | [syswonder/primitive-orbbec-camera-rbnx](https://github.com/syswonder/primitive-orbbec-camera-rbnx) | Camera primitive: `camera/{rgb,depth,camera_info}`, preview `snapshot`/`depth_snapshot`, and full-resolution `calibrated_snapshot` |
-| `object_detect_for_arm` | [syswonder/service-object-detect-for-arm-rbnx](https://github.com/syswonder/service-object-detect-for-arm-rbnx) | Detection service (`v0.2.0`): calibrated frame → open-vocabulary bbox |
-| `grasp_planning` | [syswonder/service-grasp-planning-rbnx](https://github.com/syswonder/service-grasp-planning-rbnx) | Grasp/place planning (`v0.2.0`) from observation, detection, calibration and profile |
-| `arm_manipulation` | [syswonder/service-arm-manipulation-rbnx](https://github.com/syswonder/service-arm-manipulation-rbnx) | Arm motion service (`v0.2.0`) over the standard arm contracts |
-| `pick` | [syswonder/skill-pick-rbnx](https://github.com/syswonder/skill-pick-rbnx) | Skill (`v0.2.0`): `robonix/skill/pick/{pick,place,home,status,cancel,destinations}` |
+| `object_detect_for_arm` | [syswonder/service-object-detect-for-arm-rbnx](https://github.com/syswonder/service-object-detect-for-arm-rbnx) | Detection service (`main`): calibrated frame → open-vocabulary bbox |
+| `grasp_planning` | [syswonder/service-grasp-planning-rbnx](https://github.com/syswonder/service-grasp-planning-rbnx) | Grasp/place planning (`main`) from observation, detection, calibration and profile |
+| `arm_manipulation` | [syswonder/service-arm-manipulation-rbnx](https://github.com/syswonder/service-arm-manipulation-rbnx) | Arm motion service (`main`) over the standard arm contracts |
+| `pick` | [syswonder/skill-pick-rbnx](https://github.com/syswonder/skill-pick-rbnx) | Skill (`main`): `robonix/skill/pick/{pick,place,home,status,cancel,destinations}` |
 
 
 On the deploy machine a gitignored `robonix_manifest.local.yaml` (same
@@ -49,20 +49,18 @@ content, `path:` instead of `url:` for packages with sibling checkouts)
 makes `build.sh` / `start.sh` build and boot local sources directly — no
 GitHub fetch, unpushed edits take effect.
 
-> **Required companion changes.** The pick-stack arm contracts
-> (`arm/state_snapshot`, `native_move_*`, `gripper/state_snapshot`) live in
-> `primitive-jaka-mini_with_tg9801_gripper-arm_gripper-rbnx` PR #1, and the
-> calibrated-camera interface (`calibrated_snapshot`, K/D fingerprint) lives in
-> `primitive-orbbec-camera-rbnx` PR #1. Merge those primitive PRs first, then
-> refresh `rbnx-boot/cache/` (and any local `path:` checkouts) before booting or
+> **Primitive dependencies.** The pick-stack arm contracts
+> (`arm/state_snapshot`, `native_move_*`, `gripper/state_snapshot`) and the
+> calibrated-camera interface (`calibrated_snapshot`, K/D fingerprint) were
+> added by primitive PRs #1 in `primitive-jaka-mini_with_tg9801_gripper-arm_gripper-rbnx`
+> and `primitive-orbbec-camera-rbnx`. Ensure `rbnx-boot/cache/` (and any local
+> `path:` checkouts) are refreshed past those merge commits before booting or
 > relying on `detect` / `pick`.
 >
-> **Tag-pinned dependencies.** `v0.2.0` is an annotated tag, not a branch.
-> `git clone --branch` accepts it, but the pre-boot freshness check compares
-> the tag object and may report an update; `start.sh` uses
-> `--no-update-check`. Do not run per-package `rbnx update -p` on these tag
-> checkouts (it may fast-forward off the tag); bump the tag and refresh the
-> cache instead.
+> **Pick-stack branches track `main`.** The four pick-stack packages are pinned
+> to their `main` branches; `start.sh` uses `--no-update-check` and the pre-boot
+> freshness check only reports. Run `rbnx update` (needs network) to refresh
+> the cache after upstream changes.
 
 ## Pick stack
 

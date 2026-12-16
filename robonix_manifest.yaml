@@ -170,13 +170,13 @@ service:
       tencent_tts_region: ap-guangzhou
       default_speaker_provider_id: audio_driver
 
-  # ── generic pick stack (v0.2.0) ─────────────────────────────────────────
+  # ── generic pick stack (tracking main) ──────────────────────────────────
   # Detection -> grasp planning -> arm motion, bound to the provider ids below.
   # All three read the deployment workcell/profile assets from config/.
   # Detection is VLM-only here (open vocabulary); this deployment has no depth.
   - name: object_detect_for_arm
     url: https://github.com/syswonder/service-object-detect-for-arm-rbnx
-    branch: v0.2.0
+    branch: main
     config:
       camera_provider_id: orbbec_camera
       workcell_path: config/manipulation/workcell.yaml
@@ -189,7 +189,7 @@ service:
 
   - name: grasp_planning
     url: https://github.com/syswonder/service-grasp-planning-rbnx
-    branch: v0.2.0
+    branch: main
     config:
       workcell_path: config/manipulation/workcell.yaml
       profiles_path: config/manipulation/grasp_profiles.yaml
@@ -197,7 +197,7 @@ service:
 
   - name: arm_manipulation
     url: https://github.com/syswonder/service-arm-manipulation-rbnx
-    branch: v0.2.0
+    branch: main
     config:
       arm_provider_id: jaka_arm
       robot_description_provider_id: robot_description
@@ -209,7 +209,7 @@ skill:
   # through the standard primitive contracts, so the skill has no JAKA code.
   - name: pick
     url: https://github.com/syswonder/skill-pick-rbnx
-    branch: v0.2.0
+    branch: main
     config:
       object_detect_for_arm_provider_id: object_detect_for_arm
       grasp_planning_provider_id: grasp_planning
