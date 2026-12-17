@@ -42,6 +42,12 @@ GRASP_LABELS = {
     2: "HOLDING(夹稳)",
     3: "SLIPPING(打滑)",
 }
+RAW_STATE_LABELS = {
+    0: "常规状态",
+    1: "运动状态",
+    2: "夹稳状态",
+    3: "判断滑动状态(抗滑)",
+}
 MOTION_LABELS = {0: "UNKNOWN", 1: "MOVING", 2: "STOPPED"}
 GRIPPER_STROKE_M = 0.098
 
@@ -249,7 +255,7 @@ def map_device_state(raw):
     if raw == 2:
         return 2, 2  # HOLDING / STOPPED
     if raw == 3:
-        return 3, 2  # SLIPPING / STOPPED
+        return 2, 2  # 判断滑动/抗滑监测 -> HOLDING / STOPPED
     return 0, 0
 
 
@@ -312,6 +318,11 @@ class DirectBackend:
             "[direct] 直连模式每个采样需逐个读 RS485 寄存器，约 2-3 秒/次",
             flush=True,
         )
+        print(
+            "[direct] 原始寄存器 0x0006: 0=常规 1=运动 2=夹稳 "
+            "3=判断滑动(抗滑，映射为标准 HOLDING)",
+            flush=True,
+        )
 
     def _opening(self, pos):
         if pos is None:
@@ -337,6 +348,7 @@ class DirectBackend:
         return {
             "grasp_state": grasp,
             "motion_state": motion,
+            "device_state": int(raw) if raw is not None else None,
             "opening_width_valid": valid,
             "opening_width_m": width,
             "stamp_sec": int(now),
@@ -471,6 +483,8 @@ def main():
                 "sample_unix_s",
                 "sample_age_s",
                 "faults",
+                "device_state",
+                "device_state_name",
             ],
         )
         csv_writer.writeheader()
@@ -576,6 +590,13 @@ def main():
                 )
                 if faults:
                     line += f" faults={faults}"
+                if "device_state" in sample:
+                    raw = sample["device_state"]
+                    line += (
+                        f" raw={raw} {label(RAW_STATE_LABELS, raw)}"
+                        if raw is not None
+                        else " raw=None"
+                    )
                 say(line)
                 if csv_writer:
                     csv_writer.writerow(
@@ -593,6 +614,12 @@ def main():
                             "sample_unix_s": f"{stamp_unix:.6f}",
                             "sample_age_s": f"{age:.3f}",
                             "faults": ";".join(str(item) for item in faults),
+                            "device_state": sample.get("device_state", ""),
+                            "device_state_name": (
+                                RAW_STATE_LABELS.get(sample["device_state"], "")
+                                if sample.get("device_state") is not None
+                                else ""
+                            ),
                         }
                     )
                     csv_file.flush()
