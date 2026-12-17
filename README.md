@@ -68,9 +68,10 @@ The `pick` skill orchestrates one asynchronous operation through these
 contracts:
 
 1. **detect** — `object_detect_for_arm` resolves the camera provider and
-   captures a full-resolution `robonix/primitive/camera/calibrated_snapshot`
-   frame, then runs the configured backend (`vlm`: open vocabulary, image
-   sent to `VLM_BASE_URL`). This deploy disables depth and uses the planar
+   captures a full-resolution calibrated frame through
+   `robonix/primitive/camera/capture` (`camera_protocol: standard`), then runs
+   the configured backend (`vlm`: open vocabulary, image sent to
+   `DETECT_VLM_BASE_URL`). This deploy disables depth and uses the planar
    2D path, so detection needs no `rgbd` calibration.
 2. **plan** — `grasp_planning` combines the observation, detection,
    `config/grasp/calibration.json` and the `tabletop` profile into TCP grasp
@@ -79,14 +80,17 @@ contracts:
    `move_to_named`) drives `jaka_arm`'s `native_move_*` contracts and verifies
    arrival from measured `state_snapshot`.
 4. **grip** — the skill calls `robonix/primitive/gripper/grip` / `open` and
-   reads `gripper/state_snapshot` for the grasp verdict
-   (`gripper_feedback_transport: snapshot`), avoiding a ROS message
-   dependency in the skill process.
+   reads `robonix/primitive/gripper/get_state` over gRPC
+   (`gripper_feedback_transport: grpc`) for the grasp verdict, avoiding a
+   ROS message dependency in the skill process.
 
-Deployment switches (in `skill: name: pick`): `auto_place: false`,
-`auto_home: false`, `auto_enable_arm: false`,
-`default_place_destination: 白纸`, `end_effector_provider_id: jaka_arm`
-(one provider serves both arm and gripper contracts).
+Execution policy lives under `profiles.<id>.execution` in
+`config/manipulation/grasp_profiles.yaml`: `auto_place: false`,
+`auto_enable_arm: false`, `arm_enable_timeout_s: 10.0` and
+`default_place_destination: 白纸` (inactive while `auto_place` is false).
+`end_effector_provider_id: jaka_arm` remains in `skill: name: pick` (one
+provider serves both arm and gripper contracts). Calling `home` while holding
+an object is rejected; place the object first.
 
 Invoke through Pilot, which plans the skill call:
 
@@ -108,11 +112,11 @@ profile and is not configured in this deployment.
 
 | file | contents |
 |---|---|
-| `config/manipulation/workcell.yaml` | `frame_id: base`, calibration / ready-pose / place-location paths, named poses, workspace bounds, `maximum_speed_scale: 0.2`, `motion_timeout_s: 120`, tolerances |
-| `config/manipulation/grasp_profiles.yaml` | `tabletop` profile: `strategy: planar_top`, vertical approach, `approach_height_m: 0.06`, speed scale 0.2, `jaw_axis_offset_deg: -90`, gripper tolerance 5 mm, max calibration error 10 mm |
+| `config/manipulation/workcell.yaml` | `frame_id: base`, calibration / ready-pose / place-location paths, named poses, workspace bounds, `maximum_speed_scale: 0.8`, `motion_timeout_s: 120`, tolerances |
+| `config/manipulation/grasp_profiles.yaml` | `tabletop` profile: `strategy: planar_top`, vertical approach, `approach_height_m: 0.06`, `retreat_distance_m: 0.11`, speed scale 0.8, `jaw_axis_offset_deg: -90`, gripper tolerance 5 mm, max calibration error 10 mm |
 | `config/grasp/calibration.json` | `jaka-planar-handeye-v1`: `pixel_to_xy` (3×3, **mm**), `camera_key`, `z_mm`, orientation, valid pixel polygon, `max_error_mm` |
 | `config/grasp/ready_pose.json` | `home`/`observe` pose: all-zero joints, TCP `[0, -6, 767.5] mm` |
-| `config/grasp/place_locations.json` | Named release locations (`白纸`: `[-150, 180] mm`, 10 mm release height) |
+| `config/grasp/place_locations.json` | Named release locations (`白纸`: `[-150, 180] mm`, 60 mm release height) |
 
 The workcell `workspace_m` gates all motion and its y-min is `-0.05` m so the
 home/observe TCP at y = `-0.006` m stays inside it. The calibrated pick area is
@@ -249,8 +253,9 @@ the value. Re-apply both changes if the URDF is re-exported from the JAKA app
 - Camera C++ build deps (native Orbbec driver) — once per machine, needs sudo:
   `bash ../primitive-orbbec-camera-rbnx/scripts/install_deps.sh`
 - Secrets in `.vlmkey` (copy `.vlmkey.example`): `VLM_BASE_URL` /
-  `VLM_API_KEY` / `VLM_MODEL` (Pilot + detection), optional Tencent speech
-  keys.
+  `VLM_API_KEY` / `VLM_MODEL` for Pilot; `DETECT_VLM_BASE_URL` /
+  `DETECT_VLM_API_KEY` / `DETECT_VLM_MODEL` for object detection; optional
+  Tencent speech keys.
 - First-time build: `bash build.sh` (the boot-time inline-build fallback does
   not prepare the codegen interpreter).
 
@@ -292,13 +297,15 @@ rmw_zenoh_cpp`, and the deployment venv on `PATH`. Boot from this directory:
 `${PWD}` is expanded by `rbnx boot`.
 
 **Safety gate.** The committed manifest has
-`jaka_arm.config.motion_enabled: false`. While it is `false`,
-all motion commands — topics, `native_move_*`,
-and gripper `grip`/`open` — are rejected; only feedback and metadata are
-available. Boot read-only first, verify feedback and estop, then enable (see
-the arm primitive's `config.spec`). `move_timeout_s: 70` keeps the slow
-0.2-scaled moves under the arm service's 75 s client timeout;
-`shutdown_home_joints` opens the gripper and parks the arm on teardown.
+`jaka_arm.config.motion_enabled: true`, enabled 2026-12-17 for live pick
+after confirming the cell was clear and the arm stationary. While it is
+`false`, all motion commands — topics, `native_move_*`, and gripper
+`grip`/`open` — are rejected; only feedback and metadata are available. For
+read-only bring-up or after moving the cell, set it to `false`, boot to
+verify feedback and estop, then re-enable (see the arm primitive's
+`config.spec`). `move_timeout_s: 70` keeps moves under the arm service's
+75 s client timeout; `shutdown_home_joints` opens the gripper and parks the
+arm on teardown.
 
 The pre-boot freshness check only *reports*; it never pulls. When it marks a
 package behind, run `rbnx update` (needs network) before booting.

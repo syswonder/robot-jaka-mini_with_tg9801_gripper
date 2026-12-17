@@ -24,20 +24,21 @@ robot:
   - provider_id: pick
     capabilities:
     - path: robonix/skill/pick/pick
-      description: Pick a target. Deployment policy is auto_place=false and auto_home=false,
-        so a successful pick leaves the object held with no automatic place or home. Read
-        robonix/skill/pick/destinations for the configured destination (白纸) and policy.
-        Use completion_mode=manual only for an explicit user override.
+      description: Pick a target. Deployment policy is auto_place=false, so a successful
+        pick leaves the object held with no automatic place or home. Read
+        robonix/skill/pick/destinations for the configured destination (白纸) and
+        profile_execution before planning.
     - path: robonix/skill/pick/place
       description: Place a confirmed held object at a configured destination or explicit
-        pose_json. Deployment auto_home=false, so placement does not return home automatically;
-        call robonix/skill/pick/home separately when the user asks to return.
+        pose_json. Placement does not return home automatically; call robonix/skill/pick/home
+        separately when the user asks to return, after the object is released.
     - path: robonix/skill/pick/home
-      description: Return to the taught ready pose. This deployment permits carrying home
-        after a confirmed pick, with stationary tool and live holding checks; no automatic release.
+      description: Return the empty arm to the taught ready pose. Calling home while holding
+        an object is rejected; place the held object first.
     - path: robonix/skill/pick/destinations
-      description: Read configured destinations (currently 白纸), aliases and automatic_actions
-        (auto_place=false, auto_home=false) before planning a sequence; no movement.
+      description: Read configured destinations (currently 白纸), aliases, profile_execution
+        and automatic_actions (auto_place=false, auto_enable_arm=false) before planning a
+        sequence; no movement.
     - path: robonix/skill/pick/status
       description: Read the current or specified pick operation status.
     - path: robonix/skill/pick/cancel

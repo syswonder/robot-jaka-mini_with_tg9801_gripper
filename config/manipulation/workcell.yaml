@@ -1,4 +1,5 @@
 frame_id: base
+controlled_frame_id: flange
 motion_backend: native_pose
 allow_native_pose: true
 calibration_path: config/grasp/calibration.json
@@ -16,7 +17,7 @@ workspace_m:
   - 0.20
   - 0.40
   - 0.80
-maximum_speed_scale: 0.2
+maximum_speed_scale: 0.8
 motion_timeout_s: 120
 position_tolerance_m: 0.0015
 orientation_tolerance_deg: 1.5
