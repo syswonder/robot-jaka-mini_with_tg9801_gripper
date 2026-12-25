@@ -1,3 +1,20 @@
+> [!IMPORTANT]
+> **Archived / Migrated to Monorepo**: This repository has been migrated into [`syswonder/robonix`](https://github.com/syswonder/robonix/tree/dev) (`dev` branch) and is frozen for archival. All future development, bug fixes, and issues are tracked in the monorepo.
+>
+> - **New location**: [`robots/jaka-mini-tg9801/`](https://github.com/syswonder/robonix/tree/dev/robots/jaka-mini-tg9801/)
+> - **Merged PR(s)**: [#465](https://github.com/syswonder/robonix/pull/465) (`ac1d5cfdf1`, robot migration), [#489](https://github.com/syswonder/robonix/pull/489) (`a7567d4c94`, Robonix Hub meshes URL)
+> - **Last standalone version**: `main` @ `8226fefa00`
+>
+> **How to switch**:
+> ```bash
+> git clone -b dev https://github.com/syswonder/robonix.git
+> cd robonix
+> export ROBONIX_SOURCE_PATH="$(pwd -P)"
+> # Download URDF meshes from Robonix Hub
+> bash "robots/jaka-mini-tg9801/scripts/fetch_meshes.sh"
+> rbnx build -f "$ROBONIX_SOURCE_PATH/robots/jaka-mini-tg9801/robonix_manifest.yaml"
+> ```
+
 # robot-jaka-mini_with_tg9801_gripper — JAKA Mini Robonix deployment
 
 Robonix deployment for the fixed-base **JAKA Mini** 6-DOF arm with a
